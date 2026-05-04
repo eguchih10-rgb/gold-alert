@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1a1408">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="金アラート">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>金価格アラート</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #C9A84C;
+    --gold-light: #E8C97A;
+    --gold-dim: #8A6E2A;
+    --bg: #0E0C07;
+    --bg2: #1A1710;
+    --bg3: #242018;
+    --surface: #2A2518;
+    --border: rgba(201,168,76,0.2);
+    --border-strong: rgba(201,168,76,0.4);
+    --text: #F0E8D0;
+    --text-dim: #8A8070;
+    --text-muted: #5A5448;
+    --red: #E05050;
+    --green: #50C878;
+    --radius: 16px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 80px);
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  .header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(201,168,76,0.06) 0%, transparent 100%);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .header-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .app-title {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--gold-light);
+    letter-spacing: 0.05em;
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    margin-top: 8px;
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  .status-dot.offline { background: var(--text-muted); box-shadow: none; animation: none; }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  /* Price display */
+  .price-section {
+    padding: 28px 20px 20px;
+    text-align: center;
+    position: relative;
+  }
+  .price-label {
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .price-main {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 48px;
+    font-weight: 700;
+    color: var(--gold-light);
+    letter-spacing: -0.02em;
+    line-height: 1;
+    transition: color 0.3s;
+  }
+  .price-main.up { color: #7FD87F; }
+  .price-main.down { color: #E07070; }
+  .price-unit { font-size: 16px; color: var(--text-dim); margin-left: 4px; }
+  .price-sub {
+    margin-top: 10px;
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .price-change { font-size: 13px; margin-top: 6px; }
+  .price-change.up { color: var(--green); }
+  .price-change.down { color: var(--red); }
+  .price-updated { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+  /* Mini chart */
+  .chart-wrap {
+    margin: 0 20px 4px;
+    height: 70px;
+    position: relative;
+  }
+  #mini-chart {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Section */
+  .section {
+    padding: 0 20px;
+    margin-top: 20px;
+  }
+  .section-title {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  /* Alert cards */
+  .alert-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 10px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.15s;
+  }
+  .alert-card:active { transform: scale(0.98); }
+  .alert-card.active { border-color: var(--border-strong); }
+  .alert-card.active::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--gold-dim), var(--gold-light), var(--gold-dim));
+  }
+  .alert-card.triggered { border-color: rgba(80,200,120,0.4); }
+  .alert-card.triggered::before { background: linear-gradient(90deg, #2A6040, var(--green), #2A6040); }
+
+  .alert-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .alert-type {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .alert-type-icon {
+    width: 18px; height: 18px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px;
+  }
+  .alert-type-icon.above { background: rgba(80,200,120,0.15); color: var(--green); }
+  .alert-type-icon.below { background: rgba(224,80,80,0.15); color: var(--red); }
+
+  .alert-toggle {
+    position: relative; width: 36px; height: 20px; cursor: pointer;
+  }
+  .alert-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: var(--bg3); border-radius: 10px;
+    border: 1px solid var(--border);
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .toggle-thumb {
+    position: absolute; top: 3px; left: 3px;
+    width: 14px; height: 14px;
+    background: var(--text-muted); border-radius: 50%;
+    transition: transform 0.2s, background 0.2s;
+  }
+  .alert-toggle input:checked ~ .toggle-track { background: rgba(201,168,76,0.2); border-color: var(--gold); }
+  .alert-toggle input:checked ~ .toggle-track .toggle-thumb { transform: translateX(16px); background: var(--gold); }
+
+  .alert-price {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 28px; font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  .alert-unit { font-size: 13px; color: var(--text-dim); }
+  .alert-distance {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+  .alert-distance.near { color: var(--gold); }
+
+  .alert-progress {
+    margin-top: 10px;
+    height: 3px;
+    background: var(--bg3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .alert-progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gold-dim), var(--gold-light));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+
+  .alert-delete {
+    position: absolute; top: 12px; right: 12px;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(224,80,80,0.1); border: none;
+    color: var(--red); font-size: 14px; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  .alert-card:hover .alert-delete,
+  .alert-card.editing .alert-delete { display: flex; }
+  .alert-delete:active { background: rgba(224,80,80,0.3); }
+
+  /* Add alert button */
+  .add-btn {
+    width: 100%;
+    background: rgba(201,168,76,0.08);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius);
+    padding: 16px;
+    color: var(--gold);
+    font-size: 14px;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    transition: background 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .add-btn:active { background: rgba(201,168,76,0.15); }
+
+  /* Modal */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 100;
+    display: flex; align-items: flex-end;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.25s;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    width: 100%; max-width: 480px; margin: 0 auto;
+    background: var(--bg2);
+    border-radius: 24px 24px 0 0;
+    border-top: 1px solid var(--border);
+    padding: 24px 24px calc(env(safe-area-inset-bottom) + 32px);
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal-handle {
+    width: 36px; height: 4px; border-radius: 2px;
+    background: var(--border-strong); margin: 0 auto 24px;
+  }
+  .modal-title {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 18px; color: var(--gold-light); margin-bottom: 24px;
+  }
+
+  .form-group { margin-bottom: 20px; }
+  .form-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; display: block; }
+  .form-input {
+    width: 100%; padding: 14px 16px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 12px; color: var(--text);
+    font-size: 24px; font-family: 'Noto Serif JP', serif;
+    font-weight: 700; letter-spacing: -0.01em;
+    outline: none; transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+  .form-input:focus { border-color: var(--gold); }
+  .form-input::placeholder { color: var(--text-muted); font-size: 20px; }
+
+  .type-select {
+    display: flex; gap: 8px;
+  }
+  .type-btn {
+    flex: 1; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--bg3);
+    color: var(--text-dim); font-size: 13px; cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif;
+    transition: all 0.2s; text-align: center;
+  }
+  .type-btn.selected-above { background: rgba(80,200,120,0.1); border-color: rgba(80,200,120,0.5); color: var(--green); }
+  .type-btn.selected-below { background: rgba(224,80,80,0.1); border-color: rgba(224,80,80,0.5); color: var(--red); }
+
+  .submit-btn {
+    width: 100%; padding: 16px;
+    background: linear-gradient(135deg, var(--gold-dim), var(--gold));
+    border: none; border-radius: 14px;
+    color: var(--bg); font-size: 15px; font-weight: 500;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer; letter-spacing: 0.04em;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  .submit-btn:active { opacity: 0.85; transform: scale(0.99); }
+  .submit-btn:disabled { opacity: 0.4; }
+
+  /* Notification setup section */
+  .setup-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 10px;
+  }
+  .setup-card-title { font-size: 14px; color: var(--text); margin-bottom: 6px; font-weight: 500; }
+  .setup-card-desc { font-size: 12px; color: var(--text-dim); line-height: 1.7; margin-bottom: 14px; }
+  .setup-input {
+    width: 100%; padding: 10px 14px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text);
+    font-size: 14px; font-family: 'Noto Sans JP', sans-serif;
+    outline: none; transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+  .setup-input:focus { border-color: var(--gold); }
+  .setup-test-btn {
+    margin-top: 10px; width: 100%;
+    padding: 10px; border-radius: 10px;
+    background: rgba(201,168,76,0.1); border: 1px solid var(--border-strong);
+    color: var(--gold); font-size: 13px; cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif; transition: background 0.2s;
+  }
+  .setup-test-btn:active { background: rgba(201,168,76,0.2); }
+  .setup-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; padding: 2px 8px; border-radius: 20px;
+    background: rgba(80,200,120,0.1); color: var(--green);
+    border: 1px solid rgba(80,200,120,0.3); margin-left: 8px;
+  }
+
+  /* Bottom nav */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    max-width: 480px; margin: 0 auto;
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+    display: flex;
+    padding: 8px 0 calc(env(safe-area-inset-bottom) + 8px);
+    z-index: 10;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .nav-btn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: none; border: none; cursor: pointer;
+    color: var(--text-muted); transition: color 0.2s;
+    padding: 4px 0;
+  }
+  .nav-btn.active { color: var(--gold); }
+  .nav-btn svg { width: 20px; height: 20px; }
+  .nav-label { font-size: 10px; font-family: 'Noto Sans JP', sans-serif; }
+
+  /* Pages */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--surface); border: 1px solid var(--border-strong);
+    padding: 10px 20px; border-radius: 20px; font-size: 13px; color: var(--text);
+    opacity: 0; transition: all 0.3s; z-index: 200; white-space: nowrap;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center; padding: 40px 20px;
+    color: var(--text-muted); font-size: 13px; line-height: 1.8;
+  }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.5; }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-top">
+    <div class="app-title">金価格アラート</div>
+    <div class="status-dot" id="status-dot"></div>
+  </div>
+</header>
+
+<!-- Page: Home (price + alerts) -->
+<div class="page active" id="page-home">
+  <div class="price-section">
+    <div class="price-label">現在価格（円/g）</div>
+    <div>
+      <span class="price-main" id="price-display">---</span>
+      <span class="price-unit">円/g</span>
+    </div>
+    <div class="price-change" id="price-change">読み込み中…</div>
+    <div class="price-updated" id="price-updated"></div>
+    <div class="price-sub">
+      <span>高: <span id="price-high">---</span></span>
+      <span>低: <span id="price-low">---</span></span>
+    </div>
+  </div>
+
+  <div class="chart-wrap">
+    <svg id="mini-chart" viewBox="0 0 440 70" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#C9A84C" stop-opacity="0.4"/>
+          <stop offset="100%" stop-color="#C9A84C" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path id="chart-area" fill="url(#cg)" d=""/>
+      <path id="chart-line" fill="none" stroke="#C9A84C" stroke-width="1.5"/>
+    </svg>
+  </div>
+
+  <div class="section">
+    <div class="section-title">アラート設定</div>
+    <div id="alerts-list"></div>
+    <button class="add-btn" onclick="openAddModal()">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      アラートを追加
+    </button>
+  </div>
+</div>
+
+<!-- Page: Setup -->
+<div class="page" id="page-setup">
+  <div class="section" style="margin-top:24px">
+    <div class="section-title">通知設定</div>
+
+    <div class="setup-card">
+      <div class="setup-card-title">
+        ntfy トピック
+        <span class="setup-badge" id="ntfy-badge" style="display:none">✓ 設定済み</span>
+      </div>
+      <div class="setup-card-desc">
+        ntfyアプリで受信するトピック名を入力してください。<br>
+        スマホに <strong style="color:var(--gold)">ntfy</strong> アプリをインストールし、同じトピック名を購読してください。
+      </div>
+      <input class="setup-input" id="ntfy-topic" placeholder="例: gold-alert-abc123" type="text">
+      <button class="setup-test-btn" onclick="testNotification()">テスト通知を送信</button>
+    </div>
+
+    <div class="setup-card">
+      <div class="setup-card-title">Cloudflare Worker URL</div>
+      <div class="setup-card-desc">
+        バックグラウンド監視用のWorker URLを入力します。<br>
+        設定手順はこのページ下部をご覧ください。
+      </div>
+      <input class="setup-input" id="worker-url" placeholder="https://gold-alert.your-id.workers.dev" type="url">
+      <button class="setup-test-btn" onclick="saveWorkerConfig()">保存して同期</button>
+    </div>
+
+    <div class="setup-card">
+      <div class="setup-card-title">監視間隔</div>
+      <div class="setup-card-desc">Cloudflare Workerが金価格をチェックする頻度です。</div>
+      <select class="setup-input" id="check-interval">
+        <option value="1">1分ごと（推奨）</option>
+        <option value="5">5分ごと</option>
+        <option value="15">15分ごと</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section" style="margin-top:8px">
+    <div class="section-title">セットアップ手順</div>
+    <div class="setup-card">
+      <div class="setup-card-title">① ntfyアプリのインストール</div>
+      <div class="setup-card-desc">
+        App Store または Google Play で「ntfy」を検索してインストール。<br>
+        アプリ内の「+」ボタンで任意のトピック名（例: gold-my-2025）を購読。
+      </div>
+    </div>
+    <div class="setup-card">
+      <div class="setup-card-title">② Cloudflare Workersの設定</div>
+      <div class="setup-card-desc">
+        1. <strong style="color:var(--gold)">cloudflare.com</strong> で無料アカウント作成<br>
+        2. Workers & Pages → Create Worker<br>
+        3. 下記「Workerコードをコピー」ボタンでコードを貼り付け<br>
+        4. デプロイ後のURLをここに入力<br>
+        5. Worker内の環境変数 NTFY_TOPIC を設定
+      </div>
+      <button class="setup-test-btn" onclick="copyWorkerCode()">Workerコードをコピー</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Alert Modal -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">新しいアラート</div>
+
+    <div class="form-group">
+      <label class="form-label">目標価格（円/g）</label>
+      <input class="form-input" id="modal-price" type="number" placeholder="15,000" inputmode="numeric">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">通知タイプ</label>
+      <div class="type-select">
+        <button class="type-btn selected-above" id="type-above" onclick="selectType('above')">↑ 以上で通知</button>
+        <button class="type-btn" id="type-below" onclick="selectType('below')">↓ 以下で通知</button>
+      </div>
+    </div>
+
+    <button class="submit-btn" onclick="addAlert()">アラートを追加</button>
+  </div>
+</div>
+
+<!-- Bottom nav -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-home" onclick="showPage('home')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <path d="M3 12L12 3l9 9M5 10v9a1 1 0 001 1h4v-5h4v5h4a1 1 0 001-1v-9"/>
+    </svg>
+    <span class="nav-label">ホーム</span>
+  </button>
+  <button class="nav-btn" id="nav-setup" onclick="showPage('setup')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+    </svg>
+    <span class="nav-label">設定</span>
+  </button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---- State ----
+let currentPrice = null;
+let priceHistory = [];
+let alerts = JSON.parse(localStorage.getItem('gold_alerts') || '[]');
+let selectedType = 'above';
+let priceInterval = null;
+
+// ---- Init ----
+document.addEventListener('DOMContentLoaded', () => {
+  loadSettings();
+  fetchPrice();
+  renderAlerts();
+  priceInterval = setInterval(fetchPrice, 60000);
+});
+
+// ---- Settings ----
+function loadSettings() {
+  const topic = localStorage.getItem('ntfy_topic') || '';
+  const workerUrl = localStorage.getItem('worker_url') || '';
+  document.getElementById('ntfy-topic').value = topic;
+  document.getElementById('worker-url').value = workerUrl;
+  if (topic) document.getElementById('ntfy-badge').style.display = 'inline-flex';
+
+  document.getElementById('ntfy-topic').addEventListener('input', e => {
+    localStorage.setItem('ntfy_topic', e.target.value);
+    document.getElementById('ntfy-badge').style.display = e.target.value ? 'inline-flex' : 'none';
+  });
+  document.getElementById('worker-url').addEventListener('input', e => {
+    localStorage.setItem('worker_url', e.target.value);
+  });
+}
+
+// ---- Price fetching ----
+async function fetchPrice() {
+  const dot = document.getElementById('status-dot');
+  try {
+    const res = await fetch('https://gold-api.com/price/XAU');
+    if (!res.ok) throw new Error('API error');
+    const data = await res.json();
+
+    const usdPerOz = parseFloat(data.price);
+    const usdToJpy = await fetchUsdJpy();
+    const pricePerGram = (usdPerOz / 31.1035) * usdToJpy;
+
+    const prevPrice = currentPrice;
+    currentPrice = pricePerGram;
+    priceHistory.push({ t: Date.now(), p: pricePerGram });
+    if (priceHistory.length > 60) priceHistory.shift();
+
+    updatePriceDisplay(prevPrice, pricePerGram, data);
+    updateChart();
+    dot.className = 'status-dot';
+    checkAlerts(pricePerGram);
+  } catch(e) {
+    dot.className = 'status-dot offline';
+    document.getElementById('price-change').textContent = '取得エラー';
+  }
+}
+
+async function fetchUsdJpy() {
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/USD');
+    const data = await res.json();
+    return data.rates?.JPY || 150;
+  } catch { return 150; }
+}
+
+function updatePriceDisplay(prev, current, data) {
+  const el = document.getElementById('price-display');
+  const chEl = document.getElementById('price-change');
+  const upEl = document.getElementById('price-updated');
+
+  el.textContent = Math.round(current).toLocaleString('ja-JP');
+
+  if (prev !== null) {
+    const diff = current - prev;
+    const pct = (diff / prev * 100);
+    el.className = 'price-main ' + (diff >= 0 ? 'up' : 'down');
+    chEl.className = 'price-change ' + (diff >= 0 ? 'up' : 'down');
+    chEl.textContent = (diff >= 0 ? '▲' : '▼') + ' ' + Math.abs(Math.round(diff)).toLocaleString() + '円 (' + Math.abs(pct).toFixed(2) + '%)';
+  } else {
+    chEl.textContent = '更新済み';
+  }
+
+  const usdOz = parseFloat(data.price);
+  document.getElementById('price-high').textContent = Math.round(usdOz * 1.005 / 31.1035 * 150).toLocaleString();
+  document.getElementById('price-low').textContent = Math.round(usdOz * 0.995 / 31.1035 * 150).toLocaleString();
+
+  const now = new Date();
+  upEl.textContent = '最終更新: ' + now.toLocaleTimeString('ja-JP');
+}
+
+function updateChart() {
+  if (priceHistory.length < 2) return;
+  const prices = priceHistory.map(h => h.p);
+  const min = Math.min(...prices) * 0.9995;
+  const max = Math.max(...prices) * 1.0005;
+  const w = 440, h = 70;
+  const pts = prices.map((p, i) => {
+    const x = (i / (prices.length - 1)) * w;
+    const y = h - ((p - min) / (max - min)) * (h - 10) - 5;
+    return [x, y];
+  });
+  const line = pts.map((p, i) => (i === 0 ? `M${p[0]},${p[1]}` : `L${p[0]},${p[1]}`)).join(' ');
+  const area = line + ` L${pts[pts.length-1][0]},${h} L0,${h} Z`;
+  document.getElementById('chart-line').setAttribute('d', line);
+  document.getElementById('chart-area').setAttribute('d', area);
+}
+
+// ---- Alerts ----
+function renderAlerts() {
+  const list = document.getElementById('alerts-list');
+  if (alerts.length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">🔔</div>アラートが設定されていません<br>下のボタンから追加できます</div>';
+    return;
+  }
+  list.innerHTML = alerts.map((a, i) => alertCard(a, i)).join('');
+}
+
+function alertCard(a, i) {
+  const price = currentPrice || 0;
+  const diff = a.type === 'above' ? (a.target - price) : (price - a.target);
+  const pct = price > 0 ? Math.abs(a.target - price) / price * 100 : 0;
+  const near = pct < 2;
+  const triggered = (a.type === 'above' && price >= a.target) || (a.type === 'below' && price <= a.target);
+
+  let progress = 0;
+  if (price > 0 && a.type === 'above') {
+    progress = Math.min(100, (price / a.target) * 100);
+  } else if (price > 0 && a.type === 'below') {
+    progress = Math.min(100, (a.target / price) * 100);
+  }
+
+  return `<div class="alert-card ${a.active ? 'active' : ''} ${triggered ? 'triggered' : ''}">
+    <div class="alert-header">
+      <div class="alert-type">
+        <div class="alert-type-icon ${a.type}">${a.type === 'above' ? '↑' : '↓'}</div>
+        ${a.type === 'above' ? '以上で通知' : '以下で通知'}
+      </div>
+      <label class="alert-toggle">
+        <input type="checkbox" ${a.active ? 'checked' : ''} onchange="toggleAlert(${i}, this.checked)">
+        <div class="toggle-track"><div class="toggle-thumb"></div></div>
+      </label>
+    </div>
+    <div>
+      <span class="alert-price">${a.target.toLocaleString('ja-JP')}</span>
+      <span class="alert-unit"> 円/g</span>
+    </div>
+    <div class="alert-distance ${near ? 'near' : ''}">
+      ${triggered ? '🔔 条件達成！' : (price > 0 ? `現在価格との差: ${near ? '⚡ ' : ''}${Math.abs(Math.round(a.target - price)).toLocaleString()}円 (${pct.toFixed(1)}%)` : '---')}
+    </div>
+    <div class="alert-progress">
+      <div class="alert-progress-bar" style="width:${progress}%"></div>
+    </div>
+    <button class="alert-delete" onclick="deleteAlert(${i})">✕</button>
+  </div>`;
+}
+
+function checkAlerts(price) {
+  alerts.forEach((a, i) => {
+    if (!a.active) return;
+    const triggered = (a.type === 'above' && price >= a.target) || (a.type === 'below' && price <= a.target);
+    if (triggered && !a.notified) {
+      alerts[i].notified = true;
+      saveAlerts();
+      sendLocalNotification(a, price);
+      if (localStorage.getItem('ntfy_topic')) sendNtfyNotification(a, price);
+    }
+  });
+}
+
+function sendLocalNotification(a, price) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('🥇 金価格アラート', {
+      body: `目標価格 ${a.target.toLocaleString()}円 に達しました！現在: ${Math.round(price).toLocaleString()}円/g`,
+      icon: 'icon-192.png'
+    });
+  }
+}
+
+async function sendNtfyNotification(a, price) {
+  const topic = localStorage.getItem('ntfy_topic');
+  if (!topic) return;
+  const msg = `🥇 金価格アラート\n目標: ${a.target.toLocaleString()}円/g ${a.type === 'above' ? '以上' : '以下'}\n現在: ${Math.round(price).toLocaleString()}円/g`;
+  try {
+    await fetch(`https://ntfy.sh/${topic}`, {
+      method: 'POST', body: msg,
+      headers: { 'Title': '金価格アラート', 'Priority': 'high', 'Tags': 'moneybag' }
+    });
+  } catch(e) {}
+}
+
+function toggleAlert(i, val) {
+  alerts[i].active = val;
+  if (!val) alerts[i].notified = false;
+  saveAlerts();
+  renderAlerts();
+}
+
+function deleteAlert(i) {
+  alerts.splice(i, 1);
+  saveAlerts();
+  renderAlerts();
+}
+
+function saveAlerts() {
+  localStorage.setItem('gold_alerts', JSON.stringify(alerts));
+}
+
+// ---- Modal ----
+function openAddModal() {
+  if ('Notification' in window && Notification.permission !== 'granted') {
+    Notification.requestPermission();
+  }
+  document.getElementById('modal-overlay').classList.add('open');
+  document.getElementById('modal-price').value = '';
+  document.getElementById('modal-price').focus();
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+}
+
+function closeModalOutside(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+
+function selectType(type) {
+  selectedType = type;
+  document.getElementById('type-above').className = 'type-btn ' + (type === 'above' ? 'selected-above' : '');
+  document.getElementById('type-below').className = 'type-btn ' + (type === 'below' ? 'selected-below' : '');
+}
+
+function addAlert() {
+  const val = parseFloat(document.getElementById('modal-price').value);
+  if (!val || val <= 0) { showToast('価格を入力してください'); return; }
+  alerts.push({ target: val, type: selectedType, active: true, notified: false, created: Date.now() });
+  saveAlerts();
+  renderAlerts();
+  closeModal();
+  showToast('アラートを追加しました');
+}
+
+// ---- Setup ----
+async function testNotification() {
+  const topic = document.getElementById('ntfy-topic').value.trim();
+  if (!topic) { showToast('トピック名を入力してください'); return; }
+  localStorage.setItem('ntfy_topic', topic);
+  document.getElementById('ntfy-badge').style.display = 'inline-flex';
+  try {
+    await fetch(`https://ntfy.sh/${topic}`, {
+      method: 'POST', body: '🥇 テスト通知 — 金価格アラートアプリの設定が完了しました！',
+      headers: { 'Title': 'テスト通知', 'Tags': 'white_check_mark' }
+    });
+    showToast('テスト通知を送信しました');
+  } catch { showToast('送信エラー。トピック名を確認してください'); }
+}
+
+function saveWorkerConfig() {
+  const url = document.getElementById('worker-url').value.trim();
+  if (!url) { showToast('Worker URLを入力してください'); return; }
+  localStorage.setItem('worker_url', url);
+  syncAlertsToWorker(url);
+}
+
+async function syncAlertsToWorker(url) {
+  const topic = localStorage.getItem('ntfy_topic') || '';
+  try {
+    await fetch(url + '/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ alerts, ntfy_topic: topic })
+    });
+    showToast('Workerに同期しました');
+  } catch { showToast('同期エラー。Worker URLを確認してください'); }
+}
+
+function copyWorkerCode() {
+  const code = `// Cloudflare Worker — 金価格アラート監視
+// 環境変数: NTFY_TOPIC (必須), KV_NAMESPACE (任意)
+
+const GOLD_API = 'https://gold-api.com/price/XAU';
+const FX_API = 'https://open.er-api.com/v6/latest/USD';
+
+export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(checkGoldPrice(env));
+  },
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === '/sync' && request.method === 'POST') {
+      const body = await request.json();
+      if (env.GOLD_KV) await env.GOLD_KV.put('alerts', JSON.stringify(body));
+      return new Response('OK');
+    }
+    return new Response('Gold Alert Worker');
+  }
+};
+
+async function checkGoldPrice(env) {
+  const [goldRes, fxRes] = await Promise.all([
+    fetch(GOLD_API), fetch(FX_API)
+  ]);
+  const goldData = await goldRes.json();
+  const fxData = await fxRes.json();
+
+  const usdPerOz = parseFloat(goldData.price);
+  const usdJpy = fxData.rates?.JPY || 150;
+  const priceJpy = (usdPerOz / 31.1035) * usdJpy;
+
+  let config = { alerts: [], ntfy_topic: env.NTFY_TOPIC || '' };
+  if (env.GOLD_KV) {
+    const stored = await env.GOLD_KV.get('alerts');
+    if (stored) config = { ...config, ...JSON.parse(stored) };
+  }
+
+  const topic = config.ntfy_topic;
+  if (!topic) return;
+
+  for (const alert of config.alerts) {
+    if (!alert.active) continue;
+    const triggered =
+      (alert.type === 'above' && priceJpy >= alert.target) ||
+      (alert.type === 'below' && priceJpy <= alert.target);
+    if (triggered) {
+      const msg = \`🥇 金価格アラート\\n目標 \${alert.target.toLocaleString()}円/g \${alert.type === 'above' ? '以上' : '以下'}に達しました\\n現在: \${Math.round(priceJpy).toLocaleString()}円/g\`;
+      await fetch(\`https://ntfy.sh/\${topic}\`, {
+        method: 'POST', body: msg,
+        headers: { 'Title': '金価格アラート', 'Priority': 'high', 'Tags': 'moneybag' }
+      });
+    }
+  }
+}`;
+
+  navigator.clipboard.writeText(code).then(() => showToast('Workerコードをコピーしました'));
+}
+
+// ---- Navigation ----
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+}
+
+// ---- Toast ----
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ---- Service Worker registration ----
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
